@@ -21,12 +21,29 @@
 [互联网]
 ```
 
+独立的 HTTP 测速链路（不经过 Clash，也不改动代理链路）：
+
+```
+[本机 Python client]
+    │  HTTPS GET /speedtest/binary?size=100
+    ▼
+[Gcore CDN speed.lee617.de5.net]  ← 新 CDN 资源，边缘证书 Let's Encrypt
+    │  HTTP 回源到 192.3.212.253:33334（禁止缓存）
+    ▼
+[VPS 192.3.212.253:33334]
+    │  Python speedtest 容器：流式生成随机二进制
+    ▼
+[客户端统计 TTFB / 延迟 / 下载速度]
+```
+
 ## 2. 关键约束
 
 - VPS：`192.3.212.253`（洛杉矶）。
 - 域名：`lee617.de5.net`（DNSHE 注册），NS 托管在 **Gcore DNS** 解析。
 - 代理服务端口：**33333**（禁止改动 VPS 上已有端口）。
-- Gcore 回源端口：**33333**。
+- Gcore 代理回源端口：**33333**。
+- 测速服务回源端口：**33334**（新增，仅 Gcore 测速域名回源使用）。
+- 测速域名：`speed.lee617.de5.net`（新建 CDN 资源，不与代理域名混用）。
 - Gcore 边缘使用免费 SSL；Gcore → VPS 回源段需要单独配置 SSL。
 - 客户端：Clash Verge + Mihomo `v1.19.32`。
 - 工作方式：每次工作更新本 README；每次变更用 git 提交，便于回滚。
@@ -84,7 +101,8 @@
 
 - VPS 上使用 **Docker Compose** 部署代理服务，保持可重复搭建。
 - 工作目录 `docker/` 保存与 VPS 上一致的完整部署配置（compose、sing-box 配置、证书生成脚本、说明），便于快速重建。
-- `client/` 保存 Clash Verge 合并配置与独立测试配置（均启用 smux）。
+- `client/` 保存 Clash Verge 合并配置与独立测试配置（均启用 smux），以及 `speedtest_client.py`。
+- `docker/speedtest/` 保存无第三方依赖的 Python 流式测速服务；与 sing-box 一起由同一个 Compose 启动，域名分流，不加 Nginx。
 
 ## 6. 待确认 / 风险
 
@@ -119,7 +137,11 @@ cd /opt/gcore-proxy && docker compose ps && docker compose logs -f --tail=100
 
 # 重启 / 更新
 cd /opt/gcore-proxy && docker compose restart
-cd /opt/gcore-proxy && docker compose pull && docker compose up -d
+cd /opt/gcore-proxy && docker compose pull && docker compose up -d --build
+
+# 测速服务自检
+curl http://127.0.0.1:33334/healthz
+curl -o /dev/null -w '%{http_code} %{size_download}\n' 'http://127.0.0.1:33334/speedtest/binary?size=1'
 
 # 重新生成回源证书
 cd /opt/gcore-proxy && ./scripts/gen-cert.sh proxy.lee617.de5.net && docker compose restart
@@ -146,7 +168,37 @@ curl -k -i -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
 
 > 复用既有资源不受影响：`lee617.de5.net` / `lee617.cc.cd` 仍是各自原资源（源站 `192.3.212.253:22222`），本次只新增 `proxy` 子域资源。
 
-## 11. 变更记录
+## 11. HTTP 测速服务（新增）
+
+为测量“本地无 Clash → Gcore → 洛杉矶 VPS”的实际带宽和延迟，新增独立测速服务。它和代理共用同一台 VPS、同一个 Compose，但使用**独立域名和独立回源端口**，不经过 Nginx，也不触碰现有代理链路。
+
+| 项目 | 值 |
+| --- | --- |
+| 本地客户端 | `client/speedtest_client.py`（Python 标准库，无第三方依赖） |
+| 测速域名 | `speed.lee617.de5.net`（需新建 CDN 资源） |
+| Gcore 回源 | `HTTP://192.3.212.253:33334` |
+| CDN 缓存 | 必须关闭；至少对 `^/speedtest/` 设置 `Do not cache` |
+| 服务端 | `docker/speedtest/server.py`，容器 `8080` → 宿主 `33334` |
+| 下载接口 | `GET /speedtest/binary?size=100` |
+| 延迟接口 | `GET /speedtest/ping` |
+| 健康检查 | `GET /healthz` |
+
+客户端用法：
+
+```powershell
+python client/speedtest_client.py --url https://speed.lee617.de5.net --size 100
+python client/speedtest_client.py --size 100 --json
+```
+
+服务端会返回 `Cache-Control: no-store`；Gcore 对这类响应返回 `cache: BYPASS`。用下面的命令确认没有命中边缘缓存：
+
+```bash
+curl -sSI 'https://speed.lee617.de5.net/speedtest/binary?size=1' | grep -i '^cache'
+```
+
+如果 VPS 启用了防火墙，需要放行 `33334/tcp`。部署由 `deploy.ps1` 完成，其中 `docker compose up -d --build` 会构建 Python 镜像。
+
+## 12. 变更记录
 
 - 2026-12-08：初始化仓库；生成部署 SSH 密钥；探测 VPS 连通性；编写初始方案与进度；确定使用 Docker Compose 部署并在 `docker/` 保留完整配置。
 - 2026-12-08：完成 `docker/` 部署包与 `client/` 客户端配置；查阅 Gcore 文档确认自定义回源端口、WebSocket、回源 SSL 校验可选关闭。
@@ -155,3 +207,4 @@ curl -k -i -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
 - 2026-12-08：接入 OpenCode `browse` 扩展操作用户 Chrome；用 Gcore API 创建 CDN 资源与源站组；DNSHE 添加 `proxy` CNAME；签发 Let's Encrypt 边缘证书；端到端验证 `101` 与出网成功。
 - 2026-12-08：国内家宽实测（Clash Verge 核心）：smux 开启 10 次小请求 14.3 s，关闭 31.0 s，约 2.2 倍提升。
 - 2026-12-08：清理与方案无关的旧物：删除 `docker/xray/`、VPS 上 `/opt/gcore-proxy/xray/`、无用的 `ghcr.io/xtls/xray-core` 镜像及本地测试配置；`docker/` 与 VPS 哈希保持一致。
+- 2026-12-08：新增 Python 流式测速服务和客户端；采用域名分流（`speed.lee617.de5.net` → `192.3.212.253:33334`），不引入 Nginx，sing-box 与 `33333` 保持不变；`deploy.ps1` 改用 `docker compose up -d --build`。

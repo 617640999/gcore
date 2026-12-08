@@ -14,3 +14,19 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+  speedtest:
+    build: ./speedtest
+    container_name: gcore-speedtest
+    restart: unless-stopped
+    ports:
+      - "33334:8080"
+    environment:
+      SPEEDTEST_HOST: "0.0.0.0"
+      SPEEDTEST_PORT: "8080"
+      SPEEDTEST_MAX_MB: "1024"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
