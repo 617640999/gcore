@@ -154,3 +154,4 @@ curl -k -i -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
 - 2026-12-08：服务端切换为 **sing-box 1.14.8 + multiplex**（兼容 Mihomo `smux`），Mihomo v1.19.32 实测通过。
 - 2026-12-08：接入 OpenCode `browse` 扩展操作用户 Chrome；用 Gcore API 创建 CDN 资源与源站组；DNSHE 添加 `proxy` CNAME；签发 Let's Encrypt 边缘证书；端到端验证 `101` 与出网成功。
 - 2026-12-08：国内家宽实测（Clash Verge 核心）：smux 开启 10 次小请求 14.3 s，关闭 31.0 s，约 2.2 倍提升。
+- 2026-12-08：清理与方案无关的旧物：删除 `docker/xray/`、VPS 上 `/opt/gcore-proxy/xray/`、无用的 `ghcr.io/xtls/xray-core` 镜像及本地测试配置；`docker/` 与 VPS 哈希保持一致。

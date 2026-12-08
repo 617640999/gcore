@@ -7,8 +7,7 @@ docker/
 ├── docker-compose.yml
 ├── sing-box/config.json    # VLESS + WS + TLS + multiplex，监听 33333
 ├── scripts/gen-cert.sh     # 生成回源自签证书
-├── certs/                  # 运行后生成（不提交私钥）
-└── xray/config.json        # 旧方案（已停用，仅留档）
+└── certs/                  # 运行后生成（不提交私钥）
 ```
 
 ## 一键部署（在本机执行）
