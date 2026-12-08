@@ -46,15 +46,15 @@
 - [x] 初始化本地 git 仓库
 - [x] 生成部署专用 SSH 密钥：`ssh/id_ed25519_gcore`（私钥已 gitignore）
 - [x] 探测 VPS：22 端口可连通，SSH banner 为 `OpenSSH_9.6p1 Ubuntu-3ubuntu13.16`
-- [ ] 安装公钥到 VPS，确认免密登录
-- [ ] 检查 VPS 现有端口/服务，确定 33333 可用
-- [ ] 确认 VPS 已安装 Docker + Docker Compose
+- [x] 安装公钥到 VPS，确认免密登录
+- [x] 检查 VPS 现有端口/服务，确定 33333 可用（现有 443/1443/8080/8880/10000/22222/2443 均未改动）
+- [x] 安装 Docker Compose v2（VPS 原有 docker 29.1.3，但只有旧版 compose v1）
 - [x] 编写 `docker/` 部署包（compose、Xray 配置、证书脚本、部署脚本）
 - [x] 输出 Mihomo 客户端配置（`client/`）
-- [ ] 在 VPS 上生成自签证书并启动容器
+- [x] 在 VPS 上生成自签证书并启动容器（`gcore-xray`，33333）
+- [x] 本地验证：TLS 握手正常、WS 返回 `101 Switching Protocols`、VLESS 客户端经 SOCKS 出网成功（出口 IP = 192.3.212.253）
 - [ ] 配置 Gcore CDN：源站、回源 HTTPS、WebSocket、免费证书
 - [ ] 配置 Gcore DNS：代理子域指向 CDN
-- [ ] 输出 Clash Verge / Mihomo 客户端配置
 - [ ] 端到端验证（CDN 边缘 → 回源 → 出网）
 
 ## 5. 交付物
@@ -78,10 +78,41 @@
 
 ## 8. 环境备注
 
-- 本机直连 `gcore.com` / Gcore 边缘 IP 的 443 端口超时（地区网络限制）。Gcore 面板的访问计划经 VPS 的 SSH SOCKS 隧道进行。
+- 本机直连 `gcore.com` / Gcore 边缘 IP 的 443 端口超时（地区网络限制）。已通过 VPS 建立 SSH SOCKS5 隧道 `127.0.0.1:1080`，可访问 `portal.gcore.com`（HTTP 200）。
 - `Clash Verge` 当前未开启（本机 127.0.0.1:7897 无监听）。
+- OpenCode 内置浏览器当前处于 `browser.disconnected`（服务重启后未重新连上）。临时用 Edge + SOCKS 隧道登录 Gcore 面板。
+- Gcore 账号使用 Google OAuth 登录，需要本人完成。
 
-## 9. 变更记录
+## 9. VPS 运维速查
+
+```bash
+# 状态
+ssh -i ssh/id_ed25519_gcore root@192.3.212.253
+cd /opt/gcore-proxy && docker compose ps && docker compose logs -f --tail=100
+
+# 重启 / 更新
+cd /opt/gcore-proxy && docker compose restart
+cd /opt/gcore-proxy && docker compose pull && docker compose up -d
+
+# 重新生成回源证书
+cd /opt/gcore-proxy && ./scripts/gen-cert.sh proxy.lee617.de5.net && docker compose restart
+```
+
+## 10. Gcore 侧待配置项（API/面板）
+
+| 项目 | 值 |
+| --- | --- |
+| CDN 资源域名 | `proxy.lee617.de5.net` |
+| 源站 | `192.3.212.253:33333` |
+| 回源协议 | `HTTPS` |
+| 回源 SSL 校验 | 关闭（自签证书） |
+| WebSockets | 开启 |
+| 读超时 | `120s`（最大） |
+| 边缘证书 | Gcore 免费 Let's Encrypt |
+| DNS | CNAME `proxy` → Gcore 账号 CNAME（`cl-*.gcdn.co`） |
+
+## 11. 变更记录
 
 - 2026-12-08：初始化仓库；生成部署 SSH 密钥；探测 VPS 连通性；编写初始方案与进度；确定使用 Docker Compose 部署并在 `docker/` 保留完整配置。
 - 2026-12-08：完成 `docker/` 部署包与 `client/` 客户端配置；查阅 Gcore 文档确认自定义回源端口、WebSocket、回源 SSL 校验可选关闭。
+- 2026-12-08：安装公钥实现免密登录；安装 docker-compose-v2；部署 `gcore-xray` 到 33333；生成自签证书；验证 WS 101 与 VLESS 出网；建立本地到 VPS 的 SOCKS5 隧道访问 Gcore 面板。

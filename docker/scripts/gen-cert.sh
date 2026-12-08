@@ -16,7 +16,8 @@ openssl req -x509 -nodes -newkey rsa:2048 -sha256 -days 3650 \
   -addext "keyUsage=digitalSignature,keyEncipherment" \
   -addext "extendedKeyUsage=serverAuth"
 
-chmod 600 "$CERT_DIR/privkey.pem"
+# 官方 Xray 镜像以非 root 用户运行，私钥需可读
+chmod 644 "$CERT_DIR/privkey.pem"
 chmod 644 "$CERT_DIR/fullchain.pem"
 
 echo "证书已生成:"
