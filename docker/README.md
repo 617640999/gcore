@@ -56,3 +56,25 @@ docker compose restart
 ## 为什么是 sing-box 而不是 Xray
 
 Mihomo 的 `smux` 是 **sing-mux** 实现，只能与 sing-box / mihomo 服务端的 `multiplex` 互通；它**不兼容** Xray 的 Mux.Cool。为了在 CDN 场景下复用连接、减少重复握手，服务端统一用 sing-box。
+
+## 与 VPS 的一致性校验
+
+改动完本目录后，务必推一份到 VPS，并核对哈希：
+
+```powershell
+scp -i ssh/id_ed25519_gcore docker/docker-compose.yml docker/README.md root@192.3.212.253:/opt/gcore-proxy/
+scp -i ssh/id_ed25519_gcore docker/sing-box/config.json root@192.3.212.253:/opt/gcore-proxy/sing-box/
+scp -i ssh/id_ed25519_gcore docker/scripts/gen-cert.sh root@192.3.212.253:/opt/gcore-proxy/scripts/
+ssh -i ssh/id_ed25519_gcore root@192.3.212.253 "cd /opt/gcore-proxy && find . -type f ! -path './certs/*' -exec sha256sum {} \; | sort -k2"
+```
+
+本地对应命令：
+
+```powershell
+Get-ChildItem -Recurse -File docker | ForEach-Object {
+  $_.FullName + '  ' + (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+}
+```
+
+两边除 `docker/certs/`（本机不保存私钥）外，哈希应完全一致。
+
