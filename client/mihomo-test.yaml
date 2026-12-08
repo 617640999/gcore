@@ -1,0 +1,31 @@
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: info
+ipv6: false
+
+proxies:
+  - name: "GCore-LA"
+    type: vless
+    server: proxy.lee617.de5.net
+    port: 443
+    uuid: 36a2c63e-7e62-4d8e-aea5-0ad3c4cd0817
+    network: ws
+    tls: true
+    udp: true
+    servername: proxy.lee617.de5.net
+    client-fingerprint: chrome
+    ws-opts:
+      path: /ws
+      headers:
+        Host: proxy.lee617.de5.net
+
+proxy-groups:
+  - name: "PROXY"
+    type: select
+    proxies:
+      - "GCore-LA"
+      - DIRECT
+
+rules:
+  - MATCH,PROXY

@@ -49,8 +49,9 @@
 - [ ] 安装公钥到 VPS，确认免密登录
 - [ ] 检查 VPS 现有端口/服务，确定 33333 可用
 - [ ] 确认 VPS 已安装 Docker + Docker Compose
-- [ ] 编写 `docker/docker-compose.yml` 与相关配置，部署 Xray-core（VLESS+WS+TLS，33333）
-- [ ] 生成自签证书（SAN=代理域名），放入 `docker/`
+- [x] 编写 `docker/` 部署包（compose、Xray 配置、证书脚本、部署脚本）
+- [x] 输出 Mihomo 客户端配置（`client/`）
+- [ ] 在 VPS 上生成自签证书并启动容器
 - [ ] 配置 Gcore CDN：源站、回源 HTTPS、WebSocket、免费证书
 - [ ] 配置 Gcore DNS：代理子域指向 CDN
 - [ ] 输出 Clash Verge / Mihomo 客户端配置
@@ -63,10 +64,12 @@
 
 ## 6. 待确认 / 风险
 
-1. **Gcore 是否允许自定义回源端口 33333**：需在 CDN 面板确认。
-2. **Gcore 回源是否可忽略自签证书错误**：若不能，需给回源域名签发真实证书，或改为回源 HTTP（不满足“回源 SSL”要求）。
-3. **Gcore CDN 套餐是否支持 WebSocket**：需在面板确认。
-4. 域名具体使用 `lee617.de5.net` 还是子域（如 `proxy.lee617.de5.net`）待定；推荐子域，避免影响根域其他用途。
+1. ~~Gcore 是否允许自定义回源端口 33333~~：官方文档已确认支持自定义源站端口（`origin` 可写 `IP:端口`）。
+2. **Gcore 回源证书校验**：官方文档确认回源 SSL 校验是**可选开启**的（`proxy_ssl_enabled`，默认关闭）。因此自签证书可直接使用，无需上传 CA。
+3. ~~Gcore CDN 是否支持 WebSocket~~：支持，需在资源设置的 **Content → WebSockets** 打开；CNAME 资源默认关闭。
+4. **WebSocket 读超时**：默认 30 秒无数据即断开，需把 `proxy_read_timeout` 调到最大 120 秒（非企业版上限），客户端空闲重连可接受。
+5. **代理域名**：采用子域 `proxy.lee617.de5.net`（根域做 CNAME 可能受 apex 限制），CDN 返回的 CNAME 目标形如 `cl-*.gcdn.co`。
+6. **面板访问**：本机直连 `portal.gcore.com` / `api.gcore.com` 超时，需经 VPS SSH SOCKS 隧道登录。
 
 ## 7. 凭据与敏感信息
 
@@ -81,3 +84,4 @@
 ## 9. 变更记录
 
 - 2026-12-08：初始化仓库；生成部署 SSH 密钥；探测 VPS 连通性；编写初始方案与进度；确定使用 Docker Compose 部署并在 `docker/` 保留完整配置。
+- 2026-12-08：完成 `docker/` 部署包与 `client/` 客户端配置；查阅 Gcore 文档确认自定义回源端口、WebSocket、回源 SSL 校验可选关闭。

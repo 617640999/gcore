@@ -1,0 +1,51 @@
+# Docker 部署包（与 VPS 保持一致）
+
+本目录是 VPS 上 `/opt/gcore-proxy` 的完整副本，用于快速重建。
+
+```
+docker/
+├── docker-compose.yml
+├── xray/config.json       # VLESS + WS + TLS，监听 33333
+├── scripts/gen-cert.sh    # 生成回源自签证书
+└── certs/                 # 运行后生成（不提交私钥）
+```
+
+## 一键部署（在本机执行）
+
+```powershell
+.\deploy.ps1
+```
+
+等价于：
+
+```bash
+ssh -i ssh/id_ed25519_gcore root@192.3.212.253 "mkdir -p /opt/gcore-proxy"
+scp -i ssh/id_ed25519_gcore -r docker/* root@192.3.212.253:/opt/gcore-proxy/
+ssh -i ssh/id_ed25519_gcore root@192.3.212.253 \
+  "cd /opt/gcore-proxy && chmod +x scripts/*.sh && ./scripts/gen-cert.sh proxy.lee617.de5.net && docker compose up -d"
+```
+
+## 在 VPS 上查看状态
+
+```bash
+cd /opt/gcore-proxy
+docker compose ps
+docker compose logs -f --tail=100
+ss -lntp | grep 33333
+```
+
+## 重新生成证书
+
+```bash
+cd /opt/gcore-proxy
+./scripts/gen-cert.sh proxy.lee617.de5.net
+docker compose restart
+```
+
+## 修改 UUID
+
+编辑 `xray/config.json` 中的 `clients[0].id`，同步修改客户端配置，然后：
+
+```bash
+docker compose restart
+```

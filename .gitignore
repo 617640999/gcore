@@ -3,6 +3,7 @@ secrets/
 *.key
 ssh/id_*
 !ssh/id_*.pub
+docker/certs/
 
 # 临时文件
 *.log
