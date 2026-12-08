@@ -1,0 +1,42 @@
+{
+  "log": {
+    "level": "warn",
+    "timestamp": true
+  },
+  "inbounds": [
+    {
+      "type": "vless",
+      "tag": "vless-ws-in",
+      "listen": "0.0.0.0",
+      "listen_port": 33333,
+      "users": [
+        {
+          "name": "mihomo",
+          "uuid": "36a2c63e-7e62-4d8e-aea5-0ad3c4cd0817",
+          "flow": ""
+        }
+      ],
+      "tls": {
+        "enabled": true,
+        "server_name": "proxy.lee617.de5.net",
+        "alpn": ["http/1.1"],
+        "certificate_path": "/etc/sing-box/certs/fullchain.pem",
+        "key_path": "/etc/sing-box/certs/privkey.pem"
+      },
+      "multiplex": {
+        "enabled": true,
+        "padding": false
+      },
+      "transport": {
+        "type": "ws",
+        "path": "/ws"
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "direct",
+      "tag": "direct"
+    }
+  ]
+}

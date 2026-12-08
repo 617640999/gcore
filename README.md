@@ -7,14 +7,16 @@
 ```
 [Clash Verge / Mihomo]
     │  VLESS over WebSocket over TLS :443
+    │  + smux（sing-mux，多路复用，连接池 4 条）
     │  SNI/Host = 代理域名（Gcore 边缘证书）
     ▼
 [Gcore CDN 边缘节点]  ← 免费 SSL 证书（Let's Encrypt）
     │  HTTPS 回源到 192.3.212.253:33333
-    │  Host/SNI = 代理域名，接受自签/忽略证书校验
+    │  Host/SNI = 代理域名，回源证书校验关闭
+    │  WebSockets 开启，读超时 120s
     ▼
 [VPS 192.3.212.253:33333]
-    │  Xray-core：VLESS + WS + TLS（自签证书）
+    │  sing-box 1.14.8：VLESS + WS + TLS + multiplex（自签证书）
     ▼
 [互联网]
 ```
@@ -33,13 +35,21 @@
 
 | 环节 | 选型 | 原因 |
 | --- | --- | --- |
-| 隧道协议 | VLESS + WebSocket + TLS | 可穿透 CDN（CDN 只转发 HTTP/WS），Mihomo 原生支持 |
-| 服务端 | Xray-core（Docker Compose 部署） | 稳定、配置简单，支持 WS/TLS 回源；便于一键重建 |
-| CDN | Gcore CDN | 已在用，支持 WebSocket 与免费证书 |
-| 回源 SSL | 自签证书 + 关闭回源证书校验（若面板支持） | 无需为回源单独签发证书；边缘证书仍是可信免费证书 |
-| DNS | Gcore DNS | 域名已托管在 Gcore |
+| 隧道协议 | VLESS + WebSocket + TLS + **multiplex** | 可穿透 CDN（CDN 只转发 HTTP/WS）；mux 让多条 TCP 流复用同一条 WS 连接，减少重复 TLS/WS 握手 |
+| 服务端 | **sing-box 1.14.8**（Docker Compose 部署） | Mihomo 的 `smux` 是 sing-mux 实现，**与 Xray Mux.Cool 不兼容**；sing-box 的 `multiplex` 与 Mihomo `smux` 可直接互通 |
+| CDN | Gcore CDN | 已在用，支持 WebSocket 与免费 Let's Encrypt 证书 |
+| 回源 SSL | 自签证书 + 关闭回源证书校验（`proxy_ssl_enabled=false`） | 无需为回源单独签发证书；边缘证书仍是可信免费证书 |
+| DNS | DNSHE（`de5.net` 的 NS 指向 `a/b.ns.dnshe.org`） | `proxy` 子域 CNAME 到 Gcore 账号边缘 CNAME `cl-glc008a18e.gcdn.co` |
 
-> 备选：若 Gcore 不支持自定义回源端口 33333，需要在面板确认；仍以 33333 为服务端监听端口，再考虑端口映射方案。
+### 3.1 为什么用 mux / 连接复用
+
+- 免费 CDN 的瓶颈之一是新建连接：每次 TCP/TLS/WS 握手都要经边缘节点再回源，RTT 被放大。
+- Mihomo `smux`（sing-mux）把多条逻辑流复用进少量底层连接，`max-connections: 4` 表示最多 4 条底层连接，`min-streams: 4` 表示每条连接至少复用 4 条流后再开新连接。
+- 服务端 sing-box 的 `multiplex.enabled = true` 即可接收这类流。
+- 注意：mux 下 UDP（QUIC）仍按 `only-tcp: false` 复用；若遇到 UDP 异常，可改 `only-tcp: true` 让 UDP 走独立连接。
+- WebSocket 读超时 `120s`：smux 空闲时可能被 CDN 断开，客户端会自动重建底层连接，属于可接受代价。
+
+> 已确认 Gcore 支持自定义回源端口 33333，无需端口映射。
 
 ## 4. 执行进度
 
@@ -49,27 +59,32 @@
 - [x] 安装公钥到 VPS，确认免密登录
 - [x] 检查 VPS 现有端口/服务，确定 33333 可用（现有 443/1443/8080/8880/10000/22222/2443 均未改动）
 - [x] 安装 Docker Compose v2（VPS 原有 docker 29.1.3，但只有旧版 compose v1）
-- [x] 编写 `docker/` 部署包（compose、Xray 配置、证书脚本、部署脚本）
+- [x] 编写 `docker/` 部署包（compose、sing-box 配置、证书脚本、部署脚本）
 - [x] 输出 Mihomo 客户端配置（`client/`）
-- [x] 在 VPS 上生成自签证书并启动容器（`gcore-xray`，33333）
+- [x] 在 VPS 上生成自签证书并启动容器（`gcore-singbox`，33333）
 - [x] 本地验证：TLS 握手正常、WS 返回 `101 Switching Protocols`、VLESS 客户端经 SOCKS 出网成功（出口 IP = 192.3.212.253）
-- [ ] 配置 Gcore CDN：源站、回源 HTTPS、WebSocket、免费证书
-- [ ] 配置 Gcore DNS：代理子域指向 CDN
-- [ ] 端到端验证（CDN 边缘 → 回源 → 出网）
+- [x] 服务端由 Xray 切换为 **sing-box 1.14.8**（`multiplex` 与 Mihomo `smux` 兼容），并用 Mihomo v1.19.32 实测 smux 链路可用
+- [x] 通过 Gcore API 创建 CDN 资源：`proxy.lee617.de5.net` → 源站组 `192.3.212.253:33333`（HTTPS 回源、WebSockets、读超时 120s、回源证书校验关闭）
+- [x] DNSHE 为 `lee617.de5.net` 添加 `proxy` CNAME → `cl-glc008a18e.gcdn.co`
+- [x] 申请边缘 Let's Encrypt 证书（`sslData` 329116，已签发至 2027-03-08）
+- [x] 端到端验证：`https://proxy.lee617.de5.net/ws` 返回 `101`；Mihomo+smux 经 CDN 出口 IP = `192.3.212.253`，Google 200，Cloudflare `colo=LAX`
 
 ## 5. 交付物
 
 - VPS 上使用 **Docker Compose** 部署代理服务，保持可重复搭建。
-- 工作目录 `docker/` 保存与 VPS 上一致的完整部署配置（compose、Xray 配置、证书生成脚本、说明），便于快速重建。
+- 工作目录 `docker/` 保存与 VPS 上一致的完整部署配置（compose、sing-box 配置、证书生成脚本、说明），便于快速重建。
+- `client/` 保存 Clash Verge 合并配置与独立测试配置（均启用 smux）。
 
 ## 6. 待确认 / 风险
 
 1. ~~Gcore 是否允许自定义回源端口 33333~~：官方文档已确认支持自定义源站端口（`origin` 可写 `IP:端口`）。
 2. **Gcore 回源证书校验**：官方文档确认回源 SSL 校验是**可选开启**的（`proxy_ssl_enabled`，默认关闭）。因此自签证书可直接使用，无需上传 CA。
 3. ~~Gcore CDN 是否支持 WebSocket~~：支持，需在资源设置的 **Content → WebSockets** 打开；CNAME 资源默认关闭。
-4. **WebSocket 读超时**：默认 30 秒无数据即断开，需把 `proxy_read_timeout` 调到最大 120 秒（非企业版上限），客户端空闲重连可接受。
-5. **代理域名**：采用子域 `proxy.lee617.de5.net`（根域做 CNAME 可能受 apex 限制），CDN 返回的 CNAME 目标形如 `cl-*.gcdn.co`。
-6. **面板访问**：本机直连 `portal.gcore.com` / `api.gcore.com` 超时，需经 VPS SSH SOCKS 隧道登录。
+4. **WebSocket 读超时**：默认 30 秒无数据即断开，已把 `proxy_read_timeout` 调到最大 120 秒；smux 空闲被断开后客户端会自动重建底层连接。
+5. **代理域名**：采用子域 `proxy.lee617.de5.net`；Gcore 账号的边缘 CNAME 为 `cl-glc008a18e.gcdn.co`（与 `lee617.cc.cd` 共用）。
+6. **面板访问**：本机直连 `portal.gcore.com` / `api.gcore.com` 超时；改用用户 Chrome（`browse` 扩展）+ Clash 系统代理 `127.0.0.1:7897` 操作控制台。
+7. **免费额度**：Gcore PAYG 每月 1 TB 免费流量；请求数也计入套餐限制，长期大流量需关注用量。
+8. **证书签发时序**：资源创建后需先把 DNS CNAME 指到边缘，再 PATCH 资源附带 `sslData` 触发 Let's Encrypt 签发；签发前访问会得到 `503`（`X-CDN-Internal-Status`）。
 
 ## 7. 凭据与敏感信息
 
@@ -78,10 +93,11 @@
 
 ## 8. 环境备注
 
-- 本机直连 `gcore.com` / Gcore 边缘 IP 的 443 端口超时（地区网络限制）。已通过 VPS 建立 SSH SOCKS5 隧道 `127.0.0.1:1080`，可访问 `portal.gcore.com`（HTTP 200）。
-- `Clash Verge` 当前未开启（本机 127.0.0.1:7897 无监听）。
-- OpenCode 内置浏览器当前处于 `browser.disconnected`（服务重启后未重新连上）。临时用 Edge + SOCKS 隧道登录 Gcore 面板。
-- Gcore 账号使用 Google OAuth 登录，需要本人完成。
+- 本机直连 `gcore.com` / Gcore 边缘 IP 的 443 端口超时（地区网络限制）；已通过 VPS SSH SOCKS5 隧道 `127.0.0.1:1080` 兜底。
+- `Clash Verge`（`verge-mihomo`）正在运行，系统代理 `127.0.0.1:7897` 可用，`portal.gcore.com`、`api.gcore.com` 均 200。
+- OpenCode 已接入 `browse` 扩展，可直接操作用户 Chrome（登录态、扩展、标签页都是真实的）。
+- Gcore 账号已用 Google OAuth 登录；Gcore API 走 `Authorization: Bearer <portal-shell:auth:token>`。
+- DNS：`de5.net` 的 NS 是 `a/b.ns.dnshe.org`，解析记录在 **DNSHE**（`my.dnshe.com`）管理；`lee617.cc.cd` 在 Gcore DNS。
 
 ## 9. VPS 运维速查
 
@@ -96,23 +112,33 @@ cd /opt/gcore-proxy && docker compose pull && docker compose up -d
 
 # 重新生成回源证书
 cd /opt/gcore-proxy && ./scripts/gen-cert.sh proxy.lee617.de5.net && docker compose restart
+
+# 校验回源 WS（VPS 本机）
+curl -k -i -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+  -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+  https://127.0.0.1:33333/ws
 ```
 
-## 10. Gcore 侧待配置项（API/面板）
+## 10. Gcore 侧配置（已生效）
 
 | 项目 | 值 |
 | --- | --- |
+| CDN 资源 ID | `1861394` |
 | CDN 资源域名 | `proxy.lee617.de5.net` |
-| 源站 | `192.3.212.253:33333` |
+| 源站组 ID | `1540705`（`192.3.212.253:33333`） |
 | 回源协议 | `HTTPS` |
-| 回源 SSL 校验 | 关闭（自签证书） |
+| 回源 SSL 校验 | 关闭（`proxy_ssl_enabled: false`） |
 | WebSockets | 开启 |
-| 读超时 | `120s`（最大） |
-| 边缘证书 | Gcore 免费 Let's Encrypt |
-| DNS | CNAME `proxy` → Gcore 账号 CNAME（`cl-*.gcdn.co`） |
+| 读超时 | `120s` |
+| 边缘证书 | Let's Encrypt（`sslData` 329116，`notAfter 2027-03-08`，自动续期） |
+| DNS | DNSHE：`proxy` CNAME → `cl-glc008a18e.gcdn.co`（TTL 600） |
+
+> 复用既有资源不受影响：`lee617.de5.net` / `lee617.cc.cd` 仍是各自原资源（源站 `192.3.212.253:22222`），本次只新增 `proxy` 子域资源。
 
 ## 11. 变更记录
 
 - 2026-12-08：初始化仓库；生成部署 SSH 密钥；探测 VPS 连通性；编写初始方案与进度；确定使用 Docker Compose 部署并在 `docker/` 保留完整配置。
 - 2026-12-08：完成 `docker/` 部署包与 `client/` 客户端配置；查阅 Gcore 文档确认自定义回源端口、WebSocket、回源 SSL 校验可选关闭。
 - 2026-12-08：安装公钥实现免密登录；安装 docker-compose-v2；部署 `gcore-xray` 到 33333；生成自签证书；验证 WS 101 与 VLESS 出网；建立本地到 VPS 的 SOCKS5 隧道访问 Gcore 面板。
+- 2026-12-08：服务端切换为 **sing-box 1.14.8 + multiplex**（兼容 Mihomo `smux`），Mihomo v1.19.32 实测通过。
+- 2026-12-08：接入 OpenCode `browse` 扩展操作用户 Chrome；用 Gcore API 创建 CDN 资源与源站组；DNSHE 添加 `proxy` CNAME；签发 Let's Encrypt 边缘证书；端到端验证 `101` 与出网成功。

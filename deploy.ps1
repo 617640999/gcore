@@ -11,7 +11,7 @@ $SshTarget = "$User@$Server"
 $SshOpts = @("-i", $Key, "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=15")
 
 Write-Host "==> 准备远程目录 $RemoteDir"
-ssh @SshOpts $SshTarget "mkdir -p $RemoteDir/certs $RemoteDir/xray $RemoteDir/scripts"
+ssh @SshOpts $SshTarget "mkdir -p $RemoteDir/certs $RemoteDir/sing-box $RemoteDir/scripts"
 
 Write-Host "==> 上传 docker 配置"
 scp @SshOpts -r (Join-Path $PSScriptRoot "docker\*") "${SshTarget}:$RemoteDir/"

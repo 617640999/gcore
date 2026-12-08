@@ -1,14 +1,14 @@
 services:
-  xray:
-    image: ghcr.io/xtls/xray-core:latest
-    container_name: gcore-xray
+  sing-box:
+    image: ghcr.io/sagernet/sing-box:latest
+    container_name: gcore-singbox
     restart: unless-stopped
     ports:
       - "33333:33333"
     volumes:
-      - ./xray/config.json:/etc/xray/config.json:ro
-      - ./certs:/etc/xray/certs:ro
-    command: ["run", "-config", "/etc/xray/config.json"]
+      - ./sing-box/config.json:/etc/sing-box/config.json:ro
+      - ./certs:/etc/sing-box/certs:ro
+    command: ["run", "-c", "/etc/sing-box/config.json"]
     logging:
       driver: json-file
       options:

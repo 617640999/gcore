@@ -7,9 +7,19 @@ prepend-proxies:
     network: ws
     tls: true
     udp: true
+    alpn:
+      - http/1.1
     servername: proxy.lee617.de5.net
     client-fingerprint: chrome
     ws-opts:
       path: /ws
       headers:
         Host: proxy.lee617.de5.net
+    smux:
+      enabled: true
+      protocol: smux
+      max-connections: 4
+      min-streams: 4
+      padding: false
+      statistic: false
+      only-tcp: false
