@@ -49,6 +49,17 @@
 - 注意：mux 下 UDP（QUIC）仍按 `only-tcp: false` 复用；若遇到 UDP 异常，可改 `only-tcp: true` 让 UDP 走独立连接。
 - WebSocket 读超时 `120s`：smux 空闲时可能被 CDN 断开，客户端会自动重建底层连接，属于可接受代价。
 
+### 3.2 实测对比（国内家宽 → Gcore → 洛杉矶）
+
+用 Clash Verge 自带的 `verge-mihomo` 核心、同一份配置，仅切换 `smux.enabled`，连续发 10 个小的 HTTPS 请求（`https://api.ipify.org`）：
+
+| 配置 | 10 次总耗时 | 平均 |
+| --- | --- | --- |
+| 开启 smux（max-connections 4 / min-streams 4） | **14.3 s** | 1.43 s |
+| 关闭 smux（每次新建 TLS+WS） | 31.0 s | 3.10 s |
+
+> 约 **2.2 倍** 提升，主要来自省掉重复的 TCP/TLS/WS 握手。请求越多、越碎片化，收益越明显。
+
 > 已确认 Gcore 支持自定义回源端口 33333，无需端口映射。
 
 ## 4. 执行进度
@@ -142,3 +153,4 @@ curl -k -i -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
 - 2026-12-08：安装公钥实现免密登录；安装 docker-compose-v2；部署 `gcore-xray` 到 33333；生成自签证书；验证 WS 101 与 VLESS 出网；建立本地到 VPS 的 SOCKS5 隧道访问 Gcore 面板。
 - 2026-12-08：服务端切换为 **sing-box 1.14.8 + multiplex**（兼容 Mihomo `smux`），Mihomo v1.19.32 实测通过。
 - 2026-12-08：接入 OpenCode `browse` 扩展操作用户 Chrome；用 Gcore API 创建 CDN 资源与源站组；DNSHE 添加 `proxy` CNAME；签发 Let's Encrypt 边缘证书；端到端验证 `101` 与出网成功。
+- 2026-12-08：国内家宽实测（Clash Verge 核心）：smux 开启 10 次小请求 14.3 s，关闭 31.0 s，约 2.2 倍提升。

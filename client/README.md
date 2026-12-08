@@ -68,3 +68,14 @@ prepend-proxies:
 - Mihomo `smux` 只支持 **sing-mux**（sing-box / mihomo 服务端），**不支持** Xray 的 Mux.Cool。
 - 因此服务端已从 Xray 切换为 `sing-box 1.14.8`。
 - Mihomo v1.19.32 已实测：`smux` + VLESS/WS/TLS 经 Gcore CDN 出网正常。
+
+### 实测对比（国内家宽 → Gcore → 洛杉矶）
+
+10 个连续的 `https://api.ipify.org` 小请求，仅切换 `smux.enabled`：
+
+| 配置 | 总耗时 | 平均 |
+| --- | --- | --- |
+| 开启 smux | 14.3 s | 1.43 s |
+| 关闭 smux | 31.0 s | 3.10 s |
+
+提升约 2.2 倍，主要来自省掉重复的 TCP/TLS/WS 握手。
