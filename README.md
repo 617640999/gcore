@@ -175,9 +175,15 @@ curl -k -i -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
 | 项目 | 值 |
 | --- | --- |
 | 本地客户端 | `client/speedtest_client.py`（Python 标准库，无第三方依赖） |
-| 测速域名 | `speed.lee617.de5.net`（需新建 CDN 资源） |
+| 测速域名 | `speed.lee617.de5.net` |
+| Gcore CDN 资源 ID | `1862273` |
+| Gcore 源组 ID | `1540843`（`192.3.212.253:33334`） |
 | Gcore 回源 | `HTTP://192.3.212.253:33334` |
-| CDN 缓存 | 必须关闭；至少对 `^/speedtest/` 设置 `Do not cache` |
+| CDN 缓存 | 已关闭（`edge_cache_settings.enabled=false`） |
+| WebSockets | 关闭（测速不需要） |
+| Host 头 | 自定义为 `192.3.212.253:33334` |
+| 边缘证书 | Let's Encrypt，`sslData=329134`，签发中 |
+| DNSHE | `speed` CNAME → `cl-glc008a18e.gcdn.co`（TTL 600，权威已生效） |
 | 服务端 | `docker/speedtest/server.py`，容器 `8080` → 宿主 `33334` |
 | 下载接口 | `GET /speedtest/binary?size=100` |
 | 延迟接口 | `GET /speedtest/ping` |
@@ -208,3 +214,4 @@ curl -sSI 'https://speed.lee617.de5.net/speedtest/binary?size=1' | grep -i '^cac
 - 2026-12-08：国内家宽实测（Clash Verge 核心）：smux 开启 10 次小请求 14.3 s，关闭 31.0 s，约 2.2 倍提升。
 - 2026-12-08：清理与方案无关的旧物：删除 `docker/xray/`、VPS 上 `/opt/gcore-proxy/xray/`、无用的 `ghcr.io/xtls/xray-core` 镜像及本地测试配置；`docker/` 与 VPS 哈希保持一致。
 - 2026-12-08：新增 Python 流式测速服务和客户端；采用域名分流（`speed.lee617.de5.net` → `192.3.212.253:33334`），不引入 Nginx，sing-box 与 `33333` 保持不变；`deploy.ps1` 改用 `docker compose up -d --build`。
+- 2026-12-08：通过 IDE 浏览器创建 Gcore CDN 资源 `1862273`（源组 `1540843`），关闭 CDN 缓存、启用 HTTPS 并发起 Let's Encrypt 证书 `329134`；DNSHE 添加 `speed` CNAME 到 `cl-glc008a18e.gcdn.co`。
