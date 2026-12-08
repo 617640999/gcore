@@ -1,0 +1,10 @@
+# 敏感信息
+secrets/
+*.key
+ssh/id_*
+!ssh/id_*.pub
+
+# 临时文件
+*.log
+tmp/
+.cache/
