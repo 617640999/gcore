@@ -5,6 +5,30 @@ log-level: info
 ipv6: false
 
 proxies:
+  - name: "GCore-official"
+    type: vless
+    server: proxy.lee617.de5.net
+    port: 443
+    uuid: 36a2c63e-7e62-4d8e-aea5-0ad3c4cd0817
+    network: ws
+    tls: true
+    udp: true
+    alpn:
+      - http/1.1
+    servername: proxy.lee617.de5.net
+    client-fingerprint: chrome
+    ws-opts:
+      path: /ws
+      headers:
+        Host: proxy.lee617.de5.net
+    smux:
+      enabled: true
+      protocol: smux
+      max-connections: 4
+      min-streams: 4
+      padding: false
+      statistic: false
+      only-tcp: false  
   - name: "GCore-1"
     type: vless
     server: 92.223.120.146   #proxy.lee617.de5.net
@@ -53,16 +77,81 @@ proxies:
       padding: false
       statistic: false
       only-tcp: false
+  - name: "GCore-v6-1"
+    type: vless
+    server: "2a03:90c0:21:2801::146"   #proxy.lee617.de5.net
+    port: 443
+    uuid: 36a2c63e-7e62-4d8e-aea5-0ad3c4cd0817
+    network: ws
+    tls: true
+    udp: true
+    alpn:
+      - http/1.1
+    servername: proxy.lee617.de5.net
+    client-fingerprint: chrome
+    ws-opts:
+      path: /ws
+      headers:
+        Host: proxy.lee617.de5.net
+    smux:
+      enabled: true
+      protocol: smux
+      max-connections: 4
+      min-streams: 4
+      padding: false
+      statistic: false
+      only-tcp: false
+  - name: "GCore-v6-2"
+    type: vless
+    server: "2a03:90c0:11:2801::151"   #proxy.lee617.de5.net
+    port: 443
+    uuid: 36a2c63e-7e62-4d8e-aea5-0ad3c4cd0817
+    network: ws
+    tls: true
+    udp: true
+    alpn:
+      - http/1.1
+    servername: proxy.lee617.de5.net
+    client-fingerprint: chrome
+    ws-opts:
+      path: /ws
+      headers:
+        Host: proxy.lee617.de5.net      
+    smux:
+      enabled: true
+      protocol: smux
+      max-connections: 4
+      min-streams: 4
+      padding: false
+      statistic: false
+      only-tcp: false
+
 proxy-groups:
+  - name: "GCore-auto"
+    type: url-test
+    timeout: 5000
+    interval: 300
+    tolerance: 100
+    proxies:
+      - GCore-1
+      - GCore-2
+      - GCore-v6-1
+      - GCore-v6-2     
+      - "GCore-official"
   - name: "GCore-fallback"
     type: fallback
     proxies:
       - GCore-1
       - GCore-2
+      - GCore-v6-1
+      - GCore-v6-2    
+      - "GCore-official"  
   - name: "PROXY"
     type: select
     proxies:
       - "GCore-fallback"
+      - "GCore-auto"
+      - "GCore-official"
       - DIRECT
 
 rules:
