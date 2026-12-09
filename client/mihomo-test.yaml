@@ -7,7 +7,7 @@ ipv6: false
 proxies:
   - name: "GCore-LA"
     type: vless
-    server: proxy.lee617.de5.net
+    server: 81.28.12.254   #proxy.lee617.de5.net
     port: 443
     uuid: 36a2c63e-7e62-4d8e-aea5-0ad3c4cd0817
     network: ws
@@ -38,4 +38,7 @@ proxy-groups:
       - DIRECT
 
 rules:
-  - MATCH,PROXY
+  - 'DOMAIN-SUFFIX,cn,DIRECT'
+  - 'DOMAIN-KEYWORD,-cn,DIRECT'
+  - 'GEOIP,CN,DIRECT'
+  - 'MATCH,PROXY'
